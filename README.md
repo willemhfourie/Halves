@@ -51,7 +51,7 @@ The anon key is meant to be public, so it's safe in a public repo. Your data is 
 
 - **Free Supabase projects pause after 7 days with no activity.** With regular use this won't happen. If it does, open the Supabase dashboard and click **Restore project**, and no data is lost.
 - **Export CSV** (in the ⋯ menu) downloads everything as a spreadsheet for backup.
-- **Categories:** to change them, edit the `CATEGORIES` list at the top of `app.js`. Old entries keep their category id, and an unknown id shows as "Other".
+- **Categories:** to change them, edit the `CATEGORIES` list at the top of `app.js`. To retire one, add `old: true` instead of deleting it, so past expenses keep it. Old entries keep their category id, and an unknown id shows as "Other".
 - Running `schema.sql` a second time will error on the last line (realtime is already enabled). That's harmless.
 
 ## Files

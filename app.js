@@ -12,17 +12,27 @@
     paw: '<circle cx="7" cy="10" r="1.8"/><circle cx="10.5" cy="6.5" r="1.8"/><circle cx="14.5" cy="6.5" r="1.8"/><circle cx="18" cy="10" r="1.8"/><path d="M12.5 11.5c-3 0-5.5 4-5.5 6 0 1.5 1.2 2.5 2.7 2.5 1 0 1.8-.5 2.8-.5s1.8.5 2.8.5c1.5 0 2.7-1 2.7-2.5 0-2-2.5-6-5.5-6z"/>',
     gift: '<rect x="3.5" y="8" width="17" height="4" rx="1"/><path d="M5 12v8h14v-8M12 8v12M12 8S10.5 3.5 8 4.2C6 4.8 7 8 12 8zM12 8s1.5-4.5 4-3.8C18 4.8 17 8 12 8z"/>',
     home: '<path d="M3.5 11 12 4l8.5 7M5.5 9.5V20h13V9.5"/><path d="M10 20v-5h4v5"/>',
+    bolt: '<path d="M13 3 5.5 13.5H11L10 21l8-11h-5.5L13 3z"/>',
+    pram: '<path d="M4 11h15a7.5 7.5 0 0 1-15 0zM11.5 11V3.5A7.5 7.5 0 0 1 19 11M4 11 2.5 7.5"/><circle cx="8.5" cy="20" r="1.3"/><circle cx="14.5" cy="20" r="1.3"/>',
+    sprout: '<path d="M12 20.5V11M12 13c0-4-2.5-6.5-7.5-6.5C4.5 10.5 7 13 12 13zM12 10.5c0-3.5 2.5-6 7.5-6 0 4-2.5 6-7.5 6zM7.5 20.5h9"/>',
+    broom: '<path d="M19.5 4 12.5 11M9.5 9.5l5 5M9.5 9.5C8 12 6 13.5 3.5 14.5c1 3 3 5 6 6 1-2.5 2.5-4.5 5-6M7 17l2-2"/>',
     dots: '<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>',
     swap: '<path d="M7 7h12l-3-3M17 17H5l3 3"/>',
   };
+  // `old: true` = no longer offered for new expenses, but past ones keep their name and icon.
+  // 'other' must stay last.
   const CATEGORIES = [
     { id: 'groceries', label: 'Groceries',   color: '#2f9e5b', icon: 'cart' },
-    { id: 'fuel',      label: 'Fuel',        color: '#3b6fd8', icon: 'fuel' },
     { id: 'takeaway',  label: 'Takeaway',    color: '#e0662a', icon: 'bag'  },
     { id: 'baby',      label: 'Baby',        color: '#d4589a', icon: 'baby' },
     { id: 'pet',       label: 'Pet',         color: '#9a6a3a', icon: 'paw'  },
-    { id: 'present',   label: 'Present',     color: '#8a55d6', icon: 'gift' },
     { id: 'home',      label: 'Home upkeep', color: '#2a9aa8', icon: 'home' },
+    { id: 'electricity', label: 'Electricity', color: '#c48a00', icon: 'bolt' },
+    { id: 'nanny',     label: 'Nanny',       color: '#5b5fc7', icon: 'pram' },
+    { id: 'gardener',  label: 'Gardener',    color: '#7a9428', icon: 'sprout' },
+    { id: 'cleaner',   label: 'Cleaner',     color: '#c0443c', icon: 'broom' },
+    { id: 'fuel',      label: 'Fuel',        color: '#3b6fd8', icon: 'fuel', old: true },
+    { id: 'present',   label: 'Present',     color: '#8a55d6', icon: 'gift', old: true },
     { id: 'other',     label: 'Other',       color: '#7a817a', icon: 'dots' },
   ];
   const SETTLE_STYLE = { color: '#151715', icon: 'swap' };
@@ -435,7 +445,8 @@
   }
 
   function renderCategoryPicker() {
-    $('f-categories').innerHTML = CATEGORIES.map((c) =>
+    const shown = CATEGORIES.filter((c) => !c.old || c.id === state.editing?.category);
+    $('f-categories').innerHTML = shown.map((c) =>
       `<button type="button" class="chip" data-cat="${c.id}" aria-pressed="${state.form.category === c.id}">` +
       `<span class="dot" style="background:${c.color}"></span>${esc(c.label)}</button>`
     ).join('');
