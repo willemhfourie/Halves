@@ -198,9 +198,27 @@
     <div class="sheet">
       <div class="grab"></div>
       <p id="menu-who" class="muted"></p>
+      <button id="cats-btn" class="btn ghost block" hidden>Edit categories</button>
       <button id="rename-btn" class="btn ghost block">Change my name</button>
       <button id="export-btn" class="btn ghost block">Export CSV</button>
       <button id="signout-btn" class="btn ghost block">Sign out</button>
+    </div>
+  </div>
+
+  <!-- Categories sheet -->
+  <div id="sheet-cats" class="sheet-wrap" hidden>
+    <div class="scrim" data-close-cats></div>
+    <div class="sheet">
+      <div class="grab"></div>
+      <div class="sheet-head"><h2>Categories</h2><button type="button" class="btn sm ghost" data-close-cats>Done</button></div>
+      <p class="muted">Changes show on both phones. Past expenses keep their category.</p>
+      <form id="cat-form" class="cat-form">
+        <input id="cat-name" class="text-field" placeholder="New category" maxlength="24" autocomplete="off" aria-label="New category">
+        <button id="cat-add" type="submit" class="btn primary">Add</button>
+      </form>
+      <p id="cat-error" class="error" role="alert" hidden></p>
+      <ul id="cat-list" class="cat-edits"></ul>
+      <div id="cat-gone-wrap" hidden><div class="field-label">Removed</div><ul id="cat-gone" class="cat-edits gone"></ul></div>
     </div>
   </div>
 

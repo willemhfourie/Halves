@@ -64,3 +64,7 @@ The anon key is meant to be public, so it's safe in a public repo. Your data is 
 | `config.js` | Your Supabase URL + key |
 | `schema.sql` | Database tables, security rules, live sync |
 | `manifest.webmanifest`, `icons/` | Home-screen install |
+
+## Editing categories in the app
+
+Run `categories.sql` once in Supabase (SQL Editor). Until then the app uses the built-in list and hides the category editor.

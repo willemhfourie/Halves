@@ -234,3 +234,14 @@ label input:focus, .text-field:focus { border-color: var(--text); }
 .cat-pct { color: var(--muted); font-size: 13px; font-weight: 400; margin-left: 6px; }
 .cat-bar { height: 6px; background: var(--surface-2); border-radius: 3px; margin-top: 6px; overflow: hidden; }
 .cat-bar i { display: block; height: 100%; border-radius: 3px; }
+
+/* Categories sheet */
+.cat-form { display: flex; gap: 10px; }
+.cat-form .text-field { flex: 1; min-width: 0; margin: 0 0 12px; }
+.cat-form .btn { margin-bottom: 12px; }
+.cat-edits { list-style: none; margin: 0 0 22px; padding: 0; }
+.cat-edit { display: flex; align-items: center; gap: 12px; padding: 9px 2px; border-bottom: 1px solid var(--line); font-weight: 600; }
+.cat-edit .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cat-edit small { color: var(--muted); font-weight: 400; }
+.gone .cat-icon { opacity: .45; }
+.chip.edit-cats { border-style: dashed; color: var(--muted); }

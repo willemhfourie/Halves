@@ -19,9 +19,10 @@
     dots: '<circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/>',
     swap: '<path d="M7 7h12l-3-3M17 17H5l3 3"/>',
   };
+  // The starting list. Changes made in the app live in the shared `categories` table and are laid over this.
   // `old: true` = no longer offered for new expenses, but past ones keep their name and icon.
   // 'other' must stay last.
-  const CATEGORIES = [
+  const BASE_CATEGORIES = [
     { id: 'groceries', label: 'Groceries',   color: '#2f9e5b', icon: 'cart' },
     { id: 'takeaway',  label: 'Takeaway',    color: '#e0662a', icon: 'bag'  },
     { id: 'baby',      label: 'Baby',        color: '#d4589a', icon: 'baby' },
@@ -35,9 +36,22 @@
     { id: 'present',   label: 'Present',     color: '#8a55d6', icon: 'gift', old: true },
     { id: 'other',     label: 'Other',       color: '#7a817a', icon: 'dots' },
   ];
+  const NEW_COLORS = ['#b0692f', '#3b6fd8', '#8a55d6', '#1f8a70', '#c2417c', '#5f7f2a', '#a34a3a', '#3f7ea6'];
+  let CATEGORIES = BASE_CATEGORIES;
+  function applyCategories(rows) {
+    const saved = new Map(rows.map((x) => [x.id, x]));
+    const base = BASE_CATEGORIES.map((c) => (saved.has(c.id) && c.id !== 'other' ? { ...c, old: saved.get(c.id).removed } : c));
+    const own = rows.filter((x) => !BASE_CATEGORIES.some((c) => c.id === x.id))
+      .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
+      .map((x) => ({ id: x.id, label: x.label, color: /^#[0-9a-f]{6}$/.test(x.color) ? x.color : '#7a817a', old: x.removed }));
+    CATEGORIES = [...base.slice(0, -1), ...own, base[base.length - 1]];
+  }
   const SETTLE_STYLE = { color: '#151715', icon: 'swap' };
   const catById = (id) => CATEGORIES.find((c) => c.id === id) || CATEGORIES[CATEGORIES.length - 1];
   const svg = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[name]}</svg>`;
+
+  // Built-in categories have a drawn icon; ones added in the app show their first letter.
+  const glyph = (c) => (c.icon ? svg(c.icon) : esc([...c.label][0].toUpperCase()));
 
   // ---------- State ----------
   const state = {
@@ -49,6 +63,7 @@
     entries: [],
     filter: 'all',
     channel: null,
+    catsReady: false, // the shared categories table exists
     editing: null,   // entry being edited (expense or settle)
     form: { category: 'groceries', split: 'me-half' },
     settleDir: 'me', // 'me' = I'm paying partner; 'them' = partner paying me
@@ -122,7 +137,7 @@
     show('loading');
     await loadMembers();
     if (!state.me) { show('name'); $('name-input').focus(); return; }
-    await loadEntries();
+    await Promise.all([loadEntries(), loadCategories()]);
     subscribe();
     show('main');
     render();
@@ -150,20 +165,33 @@
     state.entries = data || [];
   }
 
+  async function loadCategories() {
+    const { data, error } = await state.sb.from('categories').select('*');
+    if (error) { console.error(error); return; } // keep the list we have
+    state.catsReady = true;
+    applyCategories(data || []);
+  }
+
   let reloadTimer;
   function scheduleReload() {
     clearTimeout(reloadTimer);
     reloadTimer = setTimeout(async () => {
       if (!state.me) return;
-      await Promise.all([loadMembers(), loadEntries()]);
+      await Promise.all([loadMembers(), loadEntries(), loadCategories()]);
+      subscribe();
       render();
+      if (!$('sheet-cats').hidden) renderCats();
     }, 250);
   }
 
+  // Only listen to the categories table once it exists: asking for a missing table stops all live sync.
   function subscribe() {
-    if (state.channel) return;
-    state.channel = state.sb
-      .channel('halves-sync')
+    if (state.channel && state.channelCats === state.catsReady) return;
+    if (state.channel) state.sb.removeChannel(state.channel);
+    state.channelCats = state.catsReady;
+    const ch = state.sb.channel(state.catsReady ? 'halves-sync-cats' : 'halves-sync');
+    if (state.catsReady) ch.on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, scheduleReload);
+    state.channel = ch
       .on('postgres_changes', { event: '*', schema: 'public', table: 'entries' }, scheduleReload)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'members' }, scheduleReload)
       .subscribe();
@@ -247,19 +275,19 @@
     if (e.kind === 'settle') {
       title = `${payer} paid ${other}`;
       sub = `${fmtDate(e.spent_on)} · Settle up${e.note ? ' · ' + e.note : ''}`;
-      iconBg = SETTLE_STYLE.color; icon = SETTLE_STYLE.icon;
+      iconBg = SETTLE_STYLE.color; icon = svg(SETTLE_STYLE.icon);
       lbl = eff > 0 ? 'you paid' : 'you received';
     } else {
       const c = catById(e.category);
       title = e.title;
       const how = e.split === 'half' ? 'split' : 'owed in full';
       sub = `${fmtDate(e.spent_on)} · ${payer} paid ${money(e.amount)} · ${how}`;
-      iconBg = c.color; icon = c.icon;
+      iconBg = c.color; icon = glyph(c);
       lbl = eff > 0 ? 'you lent' : 'you owe';
     }
     const cls = eff > 0 ? 'pos' : 'neg';
     return `<button class="item" data-id="${e.id}">
-      <span class="cat-icon" style="background:${iconBg}">${svg(icon)}</span>
+      <span class="cat-icon" style="background:${iconBg}">${icon}</span>
       <span class="item-main"><div class="item-title">${esc(title)}</div><div class="item-sub">${esc(sub)}</div></span>
       <span class="item-side ${cls}"><div class="lbl">${lbl}</div><div class="amt">${money(eff)}</div></span>
     </button>`;
@@ -382,7 +410,7 @@
       const c = catById(id);
       const pct = total ? Math.round((amt / total) * 100) : 0;
       return `<button class="item cat-row" data-cat-jump="${id}">
-        <span class="cat-icon" style="background:${c.color}">${svg(c.icon)}</span>
+        <span class="cat-icon" style="background:${c.color}">${glyph(c)}</span>
         <span class="cat-body">
           <span class="cat-line"><span>${esc(c.label)}<span class="cat-pct">${pct}%</span></span><b>${money(amt)}</b></span>
           <span class="cat-bar"><i style="width:${(amt / rows[0][1]) * 100}%;background:${c.color}"></i></span>
@@ -426,7 +454,7 @@
     $('f-title').value = entry ? entry.title : '';
     $('f-date').value = entry ? entry.spent_on : todayISO();
     $('f-note').value = entry?.note || '';
-    state.form.category = entry ? (entry.category || 'other') : 'groceries';
+    state.form.category = entry ? (entry.category || 'other') : CATEGORIES.find((c) => !c.old).id;
     state.form.split = entry ? splitIdFor(entry) : 'me-half';
     $('delete-btn').hidden = !entry;
     $('expense-error').hidden = true;
@@ -449,7 +477,54 @@
     $('f-categories').innerHTML = shown.map((c) =>
       `<button type="button" class="chip" data-cat="${c.id}" aria-pressed="${state.form.category === c.id}">` +
       `<span class="dot" style="background:${c.color}"></span>${esc(c.label)}</button>`
-    ).join('');
+    ).join('') + (state.catsReady ? '<button type="button" class="chip edit-cats" data-edit-cats>Edit</button>' : '');
+  }
+
+  // ---------- Categories sheet ----------
+  function openCats() {
+    $('cat-name').value = ''; $('cat-error').hidden = true;
+    renderCats();
+    openSheet('sheet-cats');
+  }
+  // This sheet can sit on top of a half-filled expense, so closing it leaves the one below alone.
+  function closeCats() {
+    $('sheet-cats').hidden = true;
+    if ($('sheet-expense').hidden) return closeSheets();
+    if (catById(state.form.category).old && state.editing?.category !== state.form.category) state.form.category = CATEGORIES.find((c) => !c.old).id;
+    renderCategoryPicker();
+  }
+  function renderCats() {
+    const row = (c) => `<li class="cat-edit"><span class="cat-icon" style="background:${c.color}">${glyph(c)}</span><span class="grow">${esc(c.label)}</span>` +
+      (c.id === 'other' ? '<small>Always here</small>' : `<button type="button" class="btn sm ghost" data-cat-set="${c.id}" aria-label="${c.old ? 'Add back' : 'Remove'} ${esc(c.label)}">${c.old ? 'Add back' : 'Remove'}</button>`) + '</li>';
+    const gone = CATEGORIES.filter((c) => c.old);
+    $('cat-list').innerHTML = CATEGORIES.filter((c) => !c.old).map(row).join('');
+    $('cat-gone').innerHTML = gone.map(row).join('');
+    $('cat-gone-wrap').hidden = !gone.length;
+  }
+  async function saveCategory(row, okMsg) {
+    const { error } = await state.sb.from('categories').upsert(row);
+    if (error) { toast('Could not save. Check your connection.'); console.error(error); return false; }
+    await loadCategories();
+    renderCats(); render(); toast(okMsg);
+    return true;
+  }
+  function setCategory(id, removed) {
+    const c = catById(id);
+    return saveCategory({ id, label: c.label, color: c.color, removed }, `${c.label} ${removed ? 'removed' : 'added'}`);
+  }
+  async function addCategory(ev) {
+    ev.preventDefault();
+    const label = $('cat-name').value.trim().replace(/\s+/g, ' ');
+    const err = $('cat-error'); err.hidden = true;
+    if (!label) return;
+    const same = CATEGORIES.find((c) => c.label.toLowerCase() === label.toLowerCase());
+    if (same && !same.old) { err.textContent = `You already have ${same.label}.`; err.hidden = false; return; }
+    const btn = $('cat-add'); btn.disabled = true;
+    const id = same ? same.id : 'c-' + Date.now().toString(36);
+    const color = NEW_COLORS.find((x) => !CATEGORIES.some((c) => !c.old && c.color === x)) || NEW_COLORS[CATEGORIES.length % NEW_COLORS.length];
+    const ok = same ? await setCategory(id, false) : await saveCategory({ id, label, color, removed: false }, `${label} added`);
+    btn.disabled = false;
+    if (ok) { $('cat-name').value = ''; state.form.category = id; }
   }
 
   function renderSplitPicker() {
@@ -631,6 +706,7 @@
   $('settle-btn').addEventListener('click', () => openSettle());
   $('menu-btn').addEventListener('click', () => {
     $('menu-who').textContent = `Signed in as ${state.me.display_name}${state.partner ? ' · sharing with ' + state.partner.display_name : ''}`;
+    $('cats-btn').hidden = !state.catsReady;
     openSheet('sheet-menu');
   });
   $('signout-btn').addEventListener('click', async () => { closeSheets(); await state.sb.auth.signOut(); });
@@ -638,7 +714,15 @@
   $('export-btn').addEventListener('click', () => { closeSheets(); exportCSV(); });
 
   document.querySelectorAll('[data-close]').forEach((el) => el.addEventListener('click', closeSheets));
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheets(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('sheet-cats').hidden ? closeSheets() : closeCats(); });
+  $('cats-btn').addEventListener('click', () => { closeSheets(); openCats(); });
+  document.querySelectorAll('[data-close-cats]').forEach((el) => el.addEventListener('click', closeCats));
+  $('cat-form').addEventListener('submit', addCategory);
+  $('sheet-cats').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-cat-set]'); if (!b) return;
+    b.disabled = true;
+    if (!(await setCategory(b.dataset.catSet, !catById(b.dataset.catSet).old))) b.disabled = false;
+  });
 
   $('filters').addEventListener('click', (e) => {
     const b = e.target.closest('[data-filter]'); if (!b) return;
@@ -673,6 +757,7 @@
   });
 
   $('f-categories').addEventListener('click', (e) => {
+    if (e.target.closest('[data-edit-cats]')) return openCats();
     const b = e.target.closest('[data-cat]'); if (!b) return;
     state.form.category = b.dataset.cat; renderCategoryPicker();
   });
