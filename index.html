@@ -108,10 +108,18 @@
         <div id="ov-chart-wrap" class="ov-section">
           <div class="ov-chart-head"><span id="ov-chart-title" class="field-label">Spending</span><span id="ov-chart-sel" class="ov-chart-sel"></span></div>
           <div id="ov-chart" class="chart"></div>
+          <div id="ov-cat-detail" hidden>
+            <div id="ov-cat-stats" class="cat-stats"></div>
+            <div class="cat-links">
+              <button id="ov-cat-list" type="button">See expenses</button>
+              <button id="ov-cat-all" type="button">Show all categories</button>
+            </div>
+          </div>
         </div>
 
         <div class="ov-section">
           <div class="field-label">By category</div>
+          <p id="ov-cats-hint" class="ov-hint" hidden>Tap a category to see it month by month.</p>
           <div id="ov-cats"></div>
         </div>
       </div>

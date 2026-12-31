@@ -68,7 +68,7 @@
     form: { category: 'groceries', split: 'me-half' },
     settleDir: 'me', // 'me' = I'm paying partner; 'them' = partner paying me
     tab: 'activity',
-    ov: { range: 'month', start: null, sel: null },
+    ov: { range: 'month', start: null, sel: null, cat: null }, // cat = category shown month by month (Year only)
   };
 
   // ---------- Helpers ----------
@@ -359,6 +359,21 @@
     return out;
   }
 
+  // Highest, lowest and average month for one category. The lowest and the average only count
+  // finished months since the first expense, so a month still running doesn't drag them down.
+  function catStats(bks, vals) {
+    const first = state.entries.reduce((m, e) => (e.kind !== 'settle' && e.spent_on < m ? e.spent_on : m), '9999');
+    const today = toISO(new Date());
+    const full = vals.map((v, i) => i).filter((i) => bks[i].e > first && bks[i].e <= today);
+    const cell = (label, value, sub) => `<div><span>${label}</span><b>${value}</b><small>${sub}</small></div>`;
+    const named = (v, idx) => { const hit = idx.filter((i) => vals[i] === v); return hit.length > 1 ? `${hit.length} months` : bks[hit[0]].name; };
+    const hi = Math.max(...vals);
+    const lo = full.length > 1 ? Math.min(...full.map((i) => vals[i])) : null;
+    return cell('Highest', money(hi), hi ? named(hi, vals.map((v, i) => i)) : 'Nothing spent')
+      + (lo == null ? cell('Lowest', '–', 'Needs 2 full months') : cell('Lowest', money(lo), named(lo, full)))
+      + (full.length ? cell('Average', money(Math.round(full.reduce((s, i) => s + vals[i], 0) / full.length)), 'per full month') : cell('Average', '–', 'Needs a full month'));
+  }
+
   function renderOverview() {
     const ov = state.ov;
     const start = ov.start;
@@ -390,11 +405,16 @@
     // Chart
     const bks = buckets(ov.range, start);
     $('ov-chart-wrap').hidden = !bks.length;
+    const cat = ov.range === 'year' && ov.cat ? catById(ov.cat) : null;
+    $('ov-cat-detail').hidden = !cat;
     if (bks.length) {
-      const vals = bks.map((b) => sumAmt(list.filter((e) => e.spent_on >= b.s && e.spent_on < b.e)));
+      const vals = bks.map((b) => sumAmt(list.filter((e) => e.spent_on >= b.s && e.spent_on < b.e && (!cat || catById(e.category).id === cat.id))));
       const max = Math.max(...vals, 1);
       if (ov.sel != null && ov.sel >= bks.length) ov.sel = null;
-      $('ov-chart-title').textContent = ov.range === 'year' ? 'By month' : 'By day';
+      $('ov-chart-title').textContent = cat ? `${cat.label} by month` : ov.range === 'year' ? 'By month' : 'By day';
+      $('ov-chart').classList.toggle('cat', !!cat);
+      $('ov-chart').style.setProperty('--cat', cat ? cat.color : '');
+      if (cat) $('ov-cat-stats').innerHTML = catStats(bks, vals);
       $('ov-chart').innerHTML = bks.map((b, i) =>
         `<button class="bar${vals[i] ? ' has' : ''}${ov.sel === i ? ' sel' : ''}" data-bar="${i}" aria-label="${esc(b.name)}: ${money(vals[i])}">` +
         `<i style="height:${vals[i] ? Math.max(4, (vals[i] / max) * 100) : 0}%"></i><span>${b.label}</span></button>`
@@ -403,13 +423,14 @@
     }
 
     // Categories
+    $('ov-cats-hint').hidden = ov.range !== 'year' || !list.length;
     const byCat = {};
     list.forEach((e) => { const id = catById(e.category).id; byCat[id] = (byCat[id] || 0) + Number(e.amount); });
     const rows = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
     $('ov-cats').innerHTML = rows.length ? rows.map(([id, amt]) => {
       const c = catById(id);
       const pct = total ? Math.round((amt / total) * 100) : 0;
-      return `<button class="item cat-row" data-cat-jump="${id}">
+      return `<button class="item cat-row${cat && cat.id === id ? ' on' : ''}" data-cat-jump="${id}"${ov.range === 'year' ? ` aria-pressed="${!!cat && cat.id === id}"` : ''}>
         <span class="cat-icon" style="background:${c.color}">${glyph(c)}</span>
         <span class="cat-body">
           <span class="cat-line"><span>${esc(c.label)}<span class="cat-pct">${pct}%</span></span><b>${money(amt)}</b></span>
@@ -742,6 +763,7 @@
     state.ov.range = b.dataset.range;
     state.ov.start = periodStart(b.dataset.range, new Date());
     state.ov.sel = null;
+    state.ov.cat = null;
     renderOverview();
   });
   $('ov-prev').addEventListener('click', () => { state.ov.start = shiftPeriod(state.ov.range, state.ov.start, -1); state.ov.sel = null; renderOverview(); });
@@ -753,8 +775,15 @@
   });
   $('ov-cats').addEventListener('click', (e) => {
     const b = e.target.closest('[data-cat-jump]'); if (!b) return;
-    state.filter = b.dataset.catJump; setTab('activity'); renderFilters(); renderList();
+    const id = b.dataset.catJump;
+    if (state.ov.range !== 'year') return showExpenses(id);
+    state.ov.cat = state.ov.cat === id ? null : id;
+    renderOverview();
+    if (state.ov.cat) $('ov-chart-wrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
+  function showExpenses(id) { state.filter = id; setTab('activity'); renderFilters(); renderList(); }
+  $('ov-cat-list').addEventListener('click', () => showExpenses(state.ov.cat));
+  $('ov-cat-all').addEventListener('click', () => { state.ov.cat = null; renderOverview(); });
 
   $('f-categories').addEventListener('click', (e) => {
     if (e.target.closest('[data-edit-cats]')) return openCats();
