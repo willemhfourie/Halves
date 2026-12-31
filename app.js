@@ -1,4 +1,4 @@
-/* Halves — shared expense splitting for two people.
+/* Split — shared expense splitting for two people.
    Data lives in Supabase; this file is the whole front end. */
 (() => {
   'use strict';
@@ -672,7 +672,7 @@
     const csv = [head, ...rows].map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-    a.download = `halves-${todayISO()}.csv`;
+    a.download = `split-${todayISO()}.csv`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }

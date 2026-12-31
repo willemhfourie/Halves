@@ -1,4 +1,4 @@
-# Halves
+# Split
 
 Ad-free expense splitting for two. GitHub Pages hosts the app; Supabase (free tier) stores the data and syncs it live between both phones.
 
